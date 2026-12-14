@@ -45,11 +45,11 @@ npm run dev    # http://localhost:5173
 ```
 
 ## Seed Accounts (after running seed.js)
-| Role       | Email                      | Password     |
-|------------|----------------------------|--------------|
-| Admin      | admin@acrocare.edu         | Admin@1234   |
-| Counsellor | counsellor1@acrocare.edu   | Counsel@1234 |
-| Student    | student1@acrocare.edu      | Student@1234 |
+| Role       | Email                      | Password          |
+|------------|----------------------------|-------------------|
+| Admin      | admin@acrocare.edu         | Admin@123456      |
+| Counsellor | dr.sharma@acrocare.edu     | Counsellor@123456 |
+| Student    | student1@acrocare.edu      | Student@123456    |
 
 ## Project Structure
 ```

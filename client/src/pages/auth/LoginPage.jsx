@@ -27,7 +27,15 @@ export default function LoginPage() {
       const dest = from || `/${user.role}`;
       navigate(dest, { replace: true });
     } catch (err) {
-      setError(err.response?.data?.error || 'Invalid email or password');
+      const apiError = err.response?.data?.error;
+      const status = err.response?.status;
+      if (apiError) {
+        setError(apiError);
+      } else if (!err.response || status >= 500) {
+        setError('Unable to reach server. Please ensure the backend API is running.');
+      } else {
+        setError('Invalid email or password');
+      }
     } finally {
       setLoading(false);
     }
@@ -83,7 +91,7 @@ export default function LoginPage() {
         <div className="demo-creds">
           <p><strong>Demo credentials:</strong></p>
           <code>admin@acrocare.edu / Admin@123456</code><br />
-          <code>counsellor1@acrocare.edu / Counsellor@123456</code><br />
+          <code>dr.sharma@acrocare.edu / Counsellor@123456</code><br />
           <code>student1@acrocare.edu / Student@123456</code>
         </div>
       </div>

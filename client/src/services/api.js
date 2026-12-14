@@ -13,7 +13,12 @@ const api = axios.create({
 // ─── Token Management ───────────────────────────────────────────────────────
 const getToken = () => localStorage.getItem('acrocare_token');
 const setToken = (t) => localStorage.setItem('acrocare_token', t);
-const clearToken = () => localStorage.removeItem('acrocare_token');
+const getRefreshToken = () => localStorage.getItem('acrocare_refresh_token');
+const setRefreshToken = (t) => localStorage.setItem('acrocare_refresh_token', t);
+const clearToken = () => {
+  localStorage.removeItem('acrocare_token');
+  localStorage.removeItem('acrocare_refresh_token');
+};
 
 // ─── Request interceptor: attach JWT ────────────────────────────────────────
 api.interceptors.request.use((config) => {
@@ -27,34 +32,64 @@ let isRefreshing = false;
 let refreshSubscribers = [];
 
 function onRefreshed(token) {
-  refreshSubscribers.forEach((cb) => cb(token));
+  refreshSubscribers.forEach(({ resolve }) => resolve(token));
   refreshSubscribers = [];
 }
+
+function onRefreshFailed(err) {
+  refreshSubscribers.forEach(({ reject }) => reject(err));
+  refreshSubscribers = [];
+}
+
+const AUTH_BYPASS_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
 
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const original = err.config;
-    if (err.response?.status === 401 && !original._retry) {
+    const isAuthBypass = AUTH_BYPASS_PATHS.some((path) => original?.url?.includes(path));
+
+    if (err.response?.status === 401 && original && !original._retry && !isAuthBypass) {
+      const storedRefreshToken = getRefreshToken();
+      if (!storedRefreshToken) {
+        clearToken();
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+        return Promise.reject(err);
+      }
+
       if (isRefreshing) {
-        return new Promise((resolve) => {
-          refreshSubscribers.push((token) => {
-            original.headers.Authorization = `Bearer ${token}`;
-            resolve(api(original));
+        return new Promise((resolve, reject) => {
+          refreshSubscribers.push({
+            resolve: (token) => {
+              original.headers.Authorization = `Bearer ${token}`;
+              resolve(api(original));
+            },
+            reject,
           });
         });
       }
       original._retry = true;
       isRefreshing = true;
       try {
-        const { data } = await axios.post('/api/auth/refresh', {}, { withCredentials: true });
+        const { data } = await axios.post(
+          '/api/auth/refresh',
+          { refreshToken: storedRefreshToken },
+          { withCredentials: true }
+        );
         setToken(data.accessToken);
+        if (data.refreshToken) setRefreshToken(data.refreshToken);
         onRefreshed(data.accessToken);
         original.headers.Authorization = `Bearer ${data.accessToken}`;
         return api(original);
-      } catch {
+      } catch (refreshErr) {
+        onRefreshFailed(refreshErr);
         clearToken();
-        window.location.href = '/login';
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login';
+        }
+        return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;
       }
@@ -69,11 +104,16 @@ export const authApi = {
   login: async (data) => {
     const res = await api.post('/auth/login', data);
     if (res.data.accessToken) setToken(res.data.accessToken);
+    if (res.data.refreshToken) setRefreshToken(res.data.refreshToken);
     return res;
   },
-  logout: () => { clearToken(); return api.post('/auth/logout'); },
+  logout: () => {
+    const refreshToken = getRefreshToken();
+    clearToken();
+    return api.post('/auth/logout', { refreshToken });
+  },
   me: () => api.get('/auth/me'),
-  refresh: () => api.post('/auth/refresh'),
+  refresh: () => api.post('/auth/refresh', { refreshToken: getRefreshToken() }),
 };
 
 // ─── Counsellors ─────────────────────────────────────────────────────────────
